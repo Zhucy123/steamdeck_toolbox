@@ -4470,13 +4470,24 @@ restore_readonly() {
     command -v steamos-readonly &>/dev/null || return 0
     # 脚本没动过只读开关 → 保持用户原状，绝不擅自 enable
     [ "${RO_READONLY_DISABLED_BY_US:-0}" -eq 1 ] || return 0
-    if sudo -n steamos-readonly status 2>/dev/null | grep -q "disabled"; then
-        if sudo -n steamos-readonly enable 2>/dev/null; then
+    # 注意：这里不能用 `sudo -n status` 先判断再恢复。sudo 时间戳默认只有 5 分钟，
+    # 本脚本要等任务跑完才走到 EXIT，届时两点都会失败，而 status 失败会把整个
+    # if 短路掉，连「无法恢复」的提示都不打印，系统就默默停在可写状态。
+    # 所以先直接尝试恢复：免密 → 交互 sudo（有终端时）→ 提示手动。
+    if sudo -n steamos-readonly enable 2>/dev/null; then
+        RO_READONLY_DISABLED_BY_US=0
+        echo -e "${GREEN}✓ 已恢复只读模式${NC}"
+        return 0
+    fi
+    if ( : < /dev/tty ) 2>/dev/null; then
+        echo -e "${YELLOW}ℹ  恢复只读需要再输入一次密码（sudo 凭据已过期）${NC}"
+        if sudo steamos-readonly enable < /dev/tty 2>/dev/null; then
+            RO_READONLY_DISABLED_BY_US=0
             echo -e "${GREEN}✓ 已恢复只读模式${NC}"
-        else
-            echo -e "${YELLOW}⚠ 无法自动恢复只读模式，请手动执行: sudo steamos-readonly enable${NC}"
+            return 0
         fi
     fi
+    echo -e "${YELLOW}⚠ 无法自动恢复只读模式，请手动执行: sudo steamos-readonly enable${NC}"
     return 0
 }
 trap 'ec=$?; restore_readonly; cleanup_temp; exit $ec' EXIT
@@ -5526,9 +5537,14 @@ fix_disk_write_error() {
             echo "正在恢复 SteamOS 只读模式..."
             if sudo -n steamos-readonly enable 2>/dev/null; then
                 echo -e "${GREEN}✓ 只读模式已恢复${NC}"
-            else
-                echo -e "${YELLOW}⚠️  无法自动恢复只读模式，请手动执行: sudo steamos-readonly enable${NC}"
+                return 0
             fi
+            # sudo 时间戳可能已过期：有终端就问一次密码，别把系统留在可写状态
+            if ( : < /dev/tty ) 2>/dev/null && sudo steamos-readonly enable < /dev/tty 2>/dev/null; then
+                echo -e "${GREEN}✓ 只读模式已恢复${NC}"
+                return 0
+            fi
+            echo -e "${YELLOW}⚠️  无法自动恢复只读模式，请手动执行: sudo steamos-readonly enable${NC}"
         fi
     }
 
@@ -8779,14 +8795,24 @@ fi
 # 注意：trap 必须在任何 disable 之前就装好（rEFInd 分支比原来的安装点更早）。
 RO_DISABLED_BY_US=0
 restore_readonly() {
-    if [ "${RO_DISABLED_BY_US:-0}" -eq 1 ]; then
-        if sudo -n steamos-readonly enable 2>/dev/null; then
-            echo "已恢复 SteamOS 只读模式。"
-        else
-            echo "⚠️ 无法自动恢复只读模式，请手动执行: sudo steamos-readonly enable"
-        fi
+    [ "${RO_DISABLED_BY_US:-0}" -eq 1 ] || return 0
+    command -v steamos-readonly &>/dev/null || return 0
+    # sudo 时间戳默认 5 分钟，任务跑完才走到 trap 时免密往往已失效，
+    # 所以依次尝试：免密 → 交互 sudo（有终端时）→ 提示手动。
+    if sudo -n steamos-readonly enable 2>/dev/null; then
+        echo "已恢复 SteamOS 只读模式。"
         RO_DISABLED_BY_US=0
+        return 0
     fi
+    if ( : < /dev/tty ) 2>/dev/null; then
+        echo "恢复只读需要再输入一次密码（sudo 凭据已过期）。"
+        if sudo steamos-readonly enable < /dev/tty 2>/dev/null; then
+            echo "已恢复 SteamOS 只读模式。"
+            RO_DISABLED_BY_US=0
+            return 0
+        fi
+    fi
+    echo "⚠️ 无法自动恢复只读模式，请手动执行: sudo steamos-readonly enable"
     return 0
 }
 enable_readonly_mode() {
@@ -11158,15 +11184,27 @@ cleanup_temp() { rm -rf "$TEMP_DIR" 2>/dev/null; }
 RO_READONLY_DISABLED_BY_US=0
 restore_readonly() {
     command -v steamos-readonly &>/dev/null || return 0
-    # 脚本没动过只读开关 → 保持用户原状，绝不擅自 enable
+    # Never touched the switch ourselves -> leave the user's setting alone.
     [ "${RO_READONLY_DISABLED_BY_US:-0}" -eq 1 ] || return 0
-    if sudo -n steamos-readonly status 2>/dev/null | grep -q "disabled"; then
-        if sudo -n steamos-readonly enable 2>/dev/null; then
+    # Do NOT gate the restore on `sudo -n status`: the sudo timestamp is 5 minutes
+    # by default and this runs at EXIT after a long task, so both calls fail and
+    # the status check short-circuits the whole block, leaving the system writable
+    # with no warning at all. Try restoring directly instead:
+    # passwordless -> interactive sudo (when a terminal exists) -> ask manually.
+    if sudo -n steamos-readonly enable 2>/dev/null; then
+        RO_READONLY_DISABLED_BY_US=0
+        echo -e "${GREEN}✓ Read-only mode restored${NC}"
+        return 0
+    fi
+    if ( : < /dev/tty ) 2>/dev/null; then
+        echo -e "${YELLOW}ℹ  Sudo credentials expired; a password is needed to restore read-only mode.${NC}"
+        if sudo steamos-readonly enable < /dev/tty 2>/dev/null; then
+            RO_READONLY_DISABLED_BY_US=0
             echo -e "${GREEN}✓ Read-only mode restored${NC}"
-        else
-            echo -e "${YELLOW}⚠ Cannot restore read-only mode automatically, please run manually: sudo steamos-readonly enable${NC}"
+            return 0
         fi
     fi
+    echo -e "${YELLOW}⚠ Cannot restore read-only mode automatically, please run manually: sudo steamos-readonly enable${NC}"
     return 0
 }
 trap 'ec=$?; restore_readonly; cleanup_temp; exit $ec' EXIT
@@ -12214,9 +12252,15 @@ fix_disk_write_error() {
             echo "Restoring SteamOS read-only mode..."
             if sudo -n steamos-readonly enable 2>/dev/null; then
                 echo -e "${GREEN}✓ Read-only mode restored${NC}"
-            else
-                echo -e "${YELLOW}⚠️  Cannot restore read-only mode automatically, please run manually: sudo steamos-readonly enable${NC}"
+                return 0
             fi
+            # The sudo timestamp may have expired: ask once when a terminal exists
+            # instead of silently leaving the system writable.
+            if ( : < /dev/tty ) 2>/dev/null && sudo steamos-readonly enable < /dev/tty 2>/dev/null; then
+                echo -e "${GREEN}✓ Read-only mode restored${NC}"
+                return 0
+            fi
+            echo -e "${YELLOW}⚠️  Cannot restore read-only mode automatically, please run manually: sudo steamos-readonly enable${NC}"
         fi
     }
 
@@ -15453,14 +15497,25 @@ fi
 # Note: the trap must be installed before any disable (the rEFInd branch runs earlier than the old install point).
 RO_DISABLED_BY_US=0
 restore_readonly() {
-    if [ "${RO_DISABLED_BY_US:-0}" -eq 1 ]; then
-        if sudo -n steamos-readonly enable 2>/dev/null; then
-            echo "SteamOS read-only mode restored."
-        else
-            echo "⚠️ Cannot restore read-only mode automatically, please run manually: sudo steamos-readonly enable"
-        fi
+    [ "${RO_DISABLED_BY_US:-0}" -eq 1 ] || return 0
+    command -v steamos-readonly &>/dev/null || return 0
+    # The sudo timestamp is only 5 minutes by default; by the time the task ends
+    # and the trap runs, passwordless sudo has usually expired. Try in order:
+    # passwordless -> interactive sudo (when a terminal exists) -> ask manually.
+    if sudo -n steamos-readonly enable 2>/dev/null; then
+        echo "SteamOS read-only mode restored."
         RO_DISABLED_BY_US=0
+        return 0
     fi
+    if ( : < /dev/tty ) 2>/dev/null; then
+        echo "Sudo credentials expired; a password is needed to restore read-only mode."
+        if sudo steamos-readonly enable < /dev/tty 2>/dev/null; then
+            echo "SteamOS read-only mode restored."
+            RO_DISABLED_BY_US=0
+            return 0
+        fi
+    fi
+    echo "⚠️ Cannot restore read-only mode automatically, please run manually: sudo steamos-readonly enable"
     return 0
 }
 enable_readonly_mode() {
