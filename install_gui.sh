@@ -11,16 +11,36 @@ PYTHON_BIN="$(command -v python3 || true)"
 RO_ORIGINALLY_ENABLED=0
 RO_DISABLED_BY_US=0
 TMP_TOOLBOX=""
-cleanup() {
-    if [ "${RO_DISABLED_BY_US:-0}" -eq 1 ] && [ "${RO_ORIGINALLY_ENABLED:-0}" -eq 1 ]; then
-        if command -v steamos-readonly &>/dev/null; then
-            if sudo -n steamos-readonly enable 2>/dev/null; then
-                echo "✅ 已恢复只读模式（脚本退出前的状态）"
-            else
-                echo "⚠️ 无法自动恢复只读模式，请手动执行: sudo steamos-readonly enable"
-            fi
+
+# 恢复只读。sudo 时间戳默认只有 5 分钟；这里虽然装完就退出，但如果用户在
+# 交互提示处停留过久，走到 trap 时免密已经失效，系统会被留在可写状态。所以：
+#   1) 先试 sudo -n（时间戳还有效时秒过）；
+#   2) 过期了但有终端，就问一次密码；
+#   3) 实在不行才提示手动执行。
+# 只有本脚本 disable 过、且原本确实是 enabled，才恢复。
+restore_readonly() {
+    [ "${RO_DISABLED_BY_US:-0}" -eq 1 ] || return 0
+    [ "${RO_ORIGINALLY_ENABLED:-0}" -eq 1 ] || return 0
+    command -v steamos-readonly &>/dev/null || return 0
+    if sudo -n steamos-readonly enable 2>/dev/null; then
+        RO_DISABLED_BY_US=0
+        echo "✅ 已恢复只读模式（脚本退出前的状态）"
+        return 0
+    fi
+    if ( : < /dev/tty ) 2>/dev/null; then
+        echo "ℹ️  sudo 凭据已过期，恢复只读需要再输入一次密码。"
+        if sudo steamos-readonly enable < /dev/tty 2>/dev/null; then
+            RO_DISABLED_BY_US=0
+            echo "✅ 已恢复只读模式（脚本退出前的状态）"
+            return 0
         fi
     fi
+    echo "⚠️ 无法自动恢复只读模式，请手动执行: sudo steamos-readonly enable"
+    return 1
+}
+
+cleanup() {
+    restore_readonly
     if [ -n "${TMP_TOOLBOX:-}" ]; then
         rm -f "$TMP_TOOLBOX" 2>/dev/null
     fi
@@ -228,6 +248,11 @@ else
     fi
 fi
 
+# 装包到此结束，后面的下载 / 改权限一行都不需要 root。
+# 立刻恢复只读，不要拖到退出时才恢复——其间用户可能一直停在确认提示上，
+# 等走到 trap 时 sudo 时间戳已经过期，系统会被留在可写状态。
+restore_readonly
+
 echo "正在从 GitHub 下载 Steam Deck GUI 工具箱..."
 
 # 先下载到目标同目录下的临时文件，完整校验通过后才原子 mv 到目标。
@@ -303,7 +328,6 @@ EOF
     echo "请单击或双击桌面上的 'Deck工具箱' 图标来启动程序。"
     echo "若仍提示缺少 VTE，请完全退出工具箱后重新打开（VTE 只在启动时检测一次）。"
     echo ""
-    sudo -n -v 2>/dev/null || true
     exit 0
 else
     echo "❌ 下载失败，请检查网络后重试（已保留原有文件）"
