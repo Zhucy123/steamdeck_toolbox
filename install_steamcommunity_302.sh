@@ -113,28 +113,34 @@ install_steamcommunity_302() {
     echo -e "${CYAN}开始安装Steam社区302...${NC}"
     echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 
-    mkdir -p "$install_dir"
-    cd "$install_dir"
+    mkdir -p "$install_dir" || {
+        echo -e "${RED}✗ 无法创建安装目录: $install_dir${NC}"
+        read -p "按回车键退出..." < /dev/tty
+        exit 1
+    }
+    cd "$install_dir" || {
+        echo -e "${RED}✗ 无法进入安装目录: $install_dir${NC}"
+        read -p "按回车键退出..." < /dev/tty
+        exit 1
+    }
 
     echo "步骤1: 下载Steam社区302工具..."
     echo "下载地址: https://www.dogfight360.com/blog/wp-content/uploads/2025/12/steamcommunity_302_Linux_AMD64_V14.0.01.tar.gz"
     echo ""
 
-    if ! command -v wget &> /dev/null; then
-        echo -e "${YELLOW}未找到wget，正在尝试安装...${NC}"
-        sudo pacman -S --noconfirm wget 2>/dev/null || {
-            echo -e "${RED}无法安装wget，请手动安装后再试。${NC}"
-            echo "安装命令: sudo pacman -S wget"
-            read -p "按回车键退出..." < /dev/tty
-            exit 1
-        }
-    fi
-
     local download_url="https://www.dogfight360.com/blog/wp-content/uploads/2025/12/steamcommunity_302_Linux_AMD64_V14.0.01.tar.gz"
     local filename="steamcommunity_302_Linux_AMD64_V14.0.01.tar.gz"
 
     echo "正在下载文件..."
-    wget --show-progress "$download_url"
+    if command -v wget &> /dev/null; then
+        wget --show-progress -O "$filename" "$download_url"
+    elif command -v curl &> /dev/null; then
+        curl -L --fail --progress-bar -o "$filename" "$download_url"
+    else
+        echo -e "${RED}未找到 wget 或 curl，无法下载文件。${NC}"
+        read -p "按回车键退出..." < /dev/tty
+        exit 1
+    fi
 
     if [ $? -ne 0 ]; then
         echo -e "${RED}✗ 下载失败，请检查网络连接${NC}"
@@ -181,7 +187,11 @@ install_steamcommunity_302() {
         fi
     fi
 
-    cd "$extracted_dir"
+    cd "$extracted_dir" || {
+        echo -e "${RED}✗ 无法进入解压目录: $extracted_dir${NC}"
+        read -p "按回车键退出..." < /dev/tty
+        exit 1
+    }
     local extracted_path="$(pwd)"
     echo "步骤4: 文件位置: $extracted_path"
     echo -e "${GREEN}✓ 文件准备就绪${NC}"
@@ -199,6 +209,7 @@ install_steamcommunity_302() {
     local run_script="run运行.sh"
     cat > "$run_script" << 'EOF'
 #!/bin/bash
+cd "$(dirname "$0")" || exit 1
 clear
 echo ""
 [ -f "Steamcommunity_302" ] && sudo ./Steamcommunity_302
@@ -216,11 +227,12 @@ EOF
         steam_icon="steam"
     fi
 
+    mkdir -p "$DESKTOP_DIR"
     cat > "$desktop_file" << EOF
 [Desktop Entry]
 Name=Steamcommunity 302
 Comment=Steam社区302访问工具
-Exec=$extracted_path/$run_script
+Exec="$extracted_path/$run_script"
 Terminal=true
 Type=Application
 Categories=Network;Utility;
