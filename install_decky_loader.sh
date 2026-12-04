@@ -179,11 +179,42 @@ else
             exit 0
         fi
     else
-        if [ -n "$latest_prerelease" ]; then
-            stable_num=$(echo "$INSTALLED_VERSION" | sed 's/^v//')
+        # 先比较本地正式版与最新正式版，避免旧正式版无法升级到新正式版。
+        # 比较前先去掉本地版本的 -pre 后缀：本地可能装的是已被下架的预发布版（如 3.0.0-pre1），
+        # GNU sort -V 会把它排在同版本正式版之后，直接用裸版本号比较会误判成“已是最新”。
+        # 此时同版本正式版（3.0.0 vs 3.0.0-pre1）也算需要更新，否则用户会卡在旧预发布版上。
+        stable_num=$(echo "$INSTALLED_VERSION" | sed 's/^v//')
+        stable_base_num="${stable_num%%-*}"
+        latest_stable_num=$(echo "$latest_stable" | sed 's/^v//')
+        higher_stable=$(printf '%s\n' "$stable_base_num" "$latest_stable_num" | sort -V | tail -1)
+        need_stable_update=0
+        if [ -n "$latest_stable" ] && [ "$higher_stable" = "$latest_stable_num" ]; then
+            if [ "$stable_base_num" != "$latest_stable_num" ]; then
+                need_stable_update=1
+            elif [ "$stable_num" != "$stable_base_num" ]; then
+                need_stable_update=1
+            fi
+        fi
+        if [ "$need_stable_update" -eq 1 ]; then
+            echo -e "${YELLOW}检测到新版本：正式版 ${latest_stable}（当前 ${INSTALLED_VERSION}）。${NC}"
+            read -n1 -p "按回车键或 A 键更新，其他键保持: " up_choice < /dev/tty
+            echo
+            if [[ -z "$up_choice" || "$up_choice" == "a" || "$up_choice" == "A" ]]; then
+                target_version="$latest_stable"
+                echo -e "${GREEN}将更新至: ${target_version}${NC}"
+            else
+                echo "保持当前版本。"
+                read -p "按回车键退出..." < /dev/tty
+                exit 0
+            fi
+        elif [ -n "$latest_prerelease" ]; then
+            # SemVer 规则：同主版本号下预发布版低于正式版（3.0.0-pre1 < 3.0.0），
+            # 不能直接对带 -pre 后缀的版本用 sort -V（GNU sort -V 会把 3.0.0-pre1 排在 3.0.0 后）。
             prerelease_num=$(echo "$latest_prerelease" | sed 's/^v//')
-            higher=$(printf '%s\n' "$stable_num" "$prerelease_num" | sort -V | tail -1)
-            if [ "$higher" = "$prerelease_num" ]; then
+            stable_base="${stable_num%%-*}"
+            prerelease_base="${prerelease_num%%-*}"
+            higher_base=$(printf '%s\n' "$stable_base" "$prerelease_base" | sort -V | tail -1)
+            if [ "$prerelease_base" != "$stable_base" ] && [ "$higher_base" = "$prerelease_base" ]; then
                 echo -e "${YELLOW}当前已安装正式版 ${INSTALLED_VERSION}。${NC}"
                 echo -e "${YELLOW}发现更高预发布版 ${latest_prerelease}，是否切换？${NC}"
                 read -n1 -p "按回车键或 A 键切换，其他键保持: " switch_choice < /dev/tty
@@ -277,7 +308,7 @@ mv "$TMP_FILE" "$PLUGIN_LOADER"
 chmod +x "$PLUGIN_LOADER"
 
 echo -e "${CYAN}启用 Steam 远程调试...${NC}"
-touch "${HOME_DIR}/.steam/steam/.cef-enable-remote-debugging"
+mkdir -p "${HOME_DIR}/.steam/steam" && touch "${HOME_DIR}/.steam/steam/.cef-enable-remote-debugging"
 if [[ -d "${HOME_DIR}/.var/app/com.valvesoftware.Steam/data/Steam/" ]]; then
     touch "${HOME_DIR}/.var/app/com.valvesoftware.Steam/data/Steam/.cef-enable-remote-debugging"
 fi

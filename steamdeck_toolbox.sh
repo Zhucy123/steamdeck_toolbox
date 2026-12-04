@@ -52,23 +52,18 @@ cleanup() {
 }
 trap cleanup EXIT
 
-echo "正在检查系统只读状态..."
-if command -v steamos-readonly &>/dev/null; then
-    if sudo -n steamos-readonly status 2>/dev/null | grep -q "enabled"; then
-        RO_ORIGINALLY_ENABLED=1
-    fi
-    if [ "${RO_ORIGINALLY_ENABLED}" -eq 1 ]; then
-        if sudo steamos-readonly disable 2>/dev/null; then
-            RO_DISABLED_BY_US=1
-            echo "✅ 已临时解除只读模式（退出时自动恢复）"
-        else
-            echo "⚠️ 解除只读模式失败（需要 sudo 权限），vte3 安装可能无法写入系统目录。"
-            echo "   可手动执行: sudo steamos-readonly disable 后重试。"
-        fi
+# 必须整行匹配：与 install_gui.sh 一致，避免子串误判或 sudo -n 未缓存凭据时静默失败。
+steamos_ro_status() {
+    local out
+    out="$(sudo steamos-readonly status 2>/dev/null || true)"
+    if echo "$out" | grep -qiE '^[[:space:]]*enabled[[:space:]]*$'; then
+        echo enabled
+    elif echo "$out" | grep -qiE '^[[:space:]]*disabled[[:space:]]*$'; then
+        echo disabled
     else
-        echo "系统已处于可写状态，保持不变。"
+        echo unknown
     fi
-fi
+}
 
 # 与 install_gui.sh 一致：真正能用的是 Python 能否 import Vte，而不只是 pacman -Q
 vte_python_ok() {
@@ -83,6 +78,33 @@ if vte_python_ok; then
     echo "✅ VTE 可用（vte3 + Python 绑定正常）。"
 else
     echo "未找到可用的 VTE（Python 无法 import Vte），正在尝试安装..."
+    echo "正在检查系统只读状态（如需密码，只需输入一次）..."
+    if command -v steamos-readonly &>/dev/null; then
+        if sudo -v; then
+            ro_now="$(steamos_ro_status)"
+            if [ "$ro_now" = "enabled" ]; then
+                RO_ORIGINALLY_ENABLED=1
+                if sudo steamos-readonly disable; then
+                    RO_DISABLED_BY_US=1
+                    echo "✅ 已临时解除只读模式（退出时自动恢复）"
+                else
+                    echo "⚠️ 解除只读模式失败（需要 sudo 权限），vte3 安装可能无法写入系统目录。"
+                    echo "   可手动执行: sudo steamos-readonly disable 后重试。"
+                fi
+            elif [ "$ro_now" = "disabled" ]; then
+                echo "系统已处于可写状态，保持不变。"
+            else
+                echo "⚠️ 无法确认只读状态，尝试解除只读后继续..."
+                if sudo steamos-readonly disable; then
+                    echo "✅ 已尝试解除只读模式（因原状态不明确，退出时不会自动恢复）。"
+                else
+                    echo "⚠️ 解除只读模式失败，vte3 安装可能无法写入系统目录。"
+                fi
+            fi
+        else
+            echo "⚠️ 未能获取管理员权限，vte3 安装可能无法写入系统目录。"
+        fi
+    fi
     # 注意：SteamOS 同时使用 archlinux 与 holo 两个钥匙环。
     # 889B5EBD... 属于 holo-keyring，只 populate archlinux 时该密钥不会被导入，
     # 后续 --lsign-key 必然报“无法在本地签署”，因此两个钥匙环都必须导入。
