@@ -7755,8 +7755,10 @@ except:
         else
             local opt_stable_num=$(echo "$latest_stable" | sed 's/^v//')
             local opt_pre_num=$(echo "$latest_prerelease" | sed 's/^v//')
-            local opt_higher=$(printf '%s\n' "$opt_stable_num" "$opt_pre_num" | sort -V | tail -1)
-            if [ "$opt_higher" = "$opt_pre_num" ]; then
+            local opt_stable_base="${opt_stable_num%%-*}"
+            local opt_pre_base="${opt_pre_num%%-*}"
+            local opt_higher=$(printf '%s\n' "$opt_stable_base" "$opt_pre_base" | sort -V | tail -1)
+            if [ "$opt_pre_base" != "$opt_stable_base" ] && [ "$opt_higher" = "$opt_pre_base" ]; then
                 show_prerelease=true
             fi
         fi
@@ -7881,9 +7883,19 @@ except:
         else
             # 先比较本地与最新正式版（无预发布时也必须检测正式版更新）
             local stable_num=$(echo "$local_version" | sed 's/^v//')
+            local stable_base_num="${stable_num%%-*}"
             local latest_stable_num=$(echo "$latest_stable" | sed 's/^v//')
-            local higher_stable=$(printf '%s\n' "$stable_num" "$latest_stable_num" | sort -V | tail -1)
-            if [ -n "$latest_stable" ] && [ "$higher_stable" = "$latest_stable_num" ] && [ "$stable_num" != "$latest_stable_num" ]; then
+            local higher_stable=$(printf '%s\n' "$stable_base_num" "$latest_stable_num" | sort -V | tail -1)
+            local need_stable_update=0
+            if [ -n "$latest_stable" ] && [ "$higher_stable" = "$latest_stable_num" ]; then
+                if [ "$stable_base_num" != "$latest_stable_num" ]; then
+                    need_stable_update=1
+                elif [ "$stable_num" != "$stable_base_num" ]; then
+                    # 已装的预发布版（如 3.0.0-pre1）遇到同版本正式版也算需要更新，否则会卡在旧预发布版上
+                    need_stable_update=1
+                fi
+            fi
+            if [ "$need_stable_update" -eq 1 ]; then
                 echo -e "${YELLOW}检测到新版本：正式版 ${latest_stable}（当前 ${local_version}）。${NC}"
                 read -n1 -p "按回车键或 A 键更新，其他键保持: " up_choice < /dev/tty
                 echo
@@ -7896,8 +7908,10 @@ except:
                 fi
             elif [ -n "$latest_prerelease" ]; then
                 local prerelease_num=$(echo "$latest_prerelease" | sed 's/^v//')
-                local higher=$(printf '%s\n' "$stable_num" "$prerelease_num" | sort -V | tail -1)
-                if [ "$higher" = "$prerelease_num" ]; then
+                local stable_base="${stable_num%%-*}"
+                local prerelease_base="${prerelease_num%%-*}"
+                local higher=$(printf '%s\n' "$stable_base" "$prerelease_base" | sort -V | tail -1)
+                if [ "$prerelease_base" != "$stable_base" ] && [ "$higher" = "$prerelease_base" ]; then
                     echo -e "${YELLOW}当前已安装正式版 ${local_version}。${NC}"
                     echo -e "${YELLOW}发现更高或相等的预发布版 ${latest_prerelease}，是否切换？${NC}"
                     read -n1 -p "按回车键或 A 键切换，其他键保持: " switch_choice < /dev/tty
@@ -8126,8 +8140,10 @@ except:
         else
             local opt_stable_num=$(echo "$latest_stable" | sed 's/^v//')
             local opt_pre_num=$(echo "$latest_prerelease" | sed 's/^v//')
-            local opt_higher=$(printf '%s\n' "$opt_stable_num" "$opt_pre_num" | sort -V | tail -1)
-            if [ "$opt_higher" = "$opt_pre_num" ]; then
+            local opt_stable_base="${opt_stable_num%%-*}"
+            local opt_pre_base="${opt_pre_num%%-*}"
+            local opt_higher=$(printf '%s\n' "$opt_stable_base" "$opt_pre_base" | sort -V | tail -1)
+            if [ "$opt_pre_base" != "$opt_stable_base" ] && [ "$opt_higher" = "$opt_pre_base" ]; then
                 show_prerelease=true
             fi
         fi
@@ -8251,9 +8267,19 @@ except:
         else
             # 先比较本地与最新正式版（无预发布时也必须检测正式版更新）
             local stable_num=$(echo "$installed_version" | sed 's/^v//')
+            local stable_base_num="${stable_num%%-*}"
             local latest_stable_num=$(echo "$latest_stable" | sed 's/^v//')
-            local higher_stable=$(printf '%s\n' "$stable_num" "$latest_stable_num" | sort -V | tail -1)
-            if [ -n "$latest_stable" ] && [ "$higher_stable" = "$latest_stable_num" ] && [ "$stable_num" != "$latest_stable_num" ]; then
+            local higher_stable=$(printf '%s\n' "$stable_base_num" "$latest_stable_num" | sort -V | tail -1)
+            local need_stable_update=0
+            if [ -n "$latest_stable" ] && [ "$higher_stable" = "$latest_stable_num" ]; then
+                if [ "$stable_base_num" != "$latest_stable_num" ]; then
+                    need_stable_update=1
+                elif [ "$stable_num" != "$stable_base_num" ]; then
+                    # 已装的预发布版（如 3.0.0-pre1）遇到同版本正式版也算需要更新，否则会卡在旧预发布版上
+                    need_stable_update=1
+                fi
+            fi
+            if [ "$need_stable_update" -eq 1 ]; then
                 echo -e "${YELLOW}检测到新版本：正式版 ${latest_stable}（当前 ${installed_version}）。${NC}"
                 read -n1 -p "按回车键或 A 键更新，其他键保持: " up_choice < /dev/tty
                 echo
@@ -8266,8 +8292,10 @@ except:
                 fi
             elif [ -n "$latest_prerelease" ]; then
                 local prerelease_num=$(echo "$latest_prerelease" | sed 's/^v//')
-                local higher=$(printf '%s\n' "$stable_num" "$prerelease_num" | sort -V | tail -1)
-                if [ "$higher" = "$prerelease_num" ]; then
+                local stable_base="${stable_num%%-*}"
+                local prerelease_base="${prerelease_num%%-*}"
+                local higher=$(printf '%s\n' "$stable_base" "$prerelease_base" | sort -V | tail -1)
+                if [ "$prerelease_base" != "$stable_base" ] && [ "$higher" = "$prerelease_base" ]; then
                     echo -e "${YELLOW}当前已安装正式版 ${installed_version}。${NC}"
                     echo -e "${YELLOW}发现更高或相等的预发布版 ${latest_prerelease}，是否切换？${NC}"
                     read -n1 -p "按回车键或 A 键切换，其他键保持: " switch_choice < /dev/tty
@@ -14416,8 +14444,10 @@ except:
         else
             local opt_stable_num=$(echo "$latest_stable" | sed 's/^v//')
             local opt_pre_num=$(echo "$latest_prerelease" | sed 's/^v//')
-            local opt_higher=$(printf '%s\n' "$opt_stable_num" "$opt_pre_num" | sort -V | tail -1)
-            if [ "$opt_higher" = "$opt_pre_num" ]; then
+            local opt_stable_base="${opt_stable_num%%-*}"
+            local opt_pre_base="${opt_pre_num%%-*}"
+            local opt_higher=$(printf '%s\n' "$opt_stable_base" "$opt_pre_base" | sort -V | tail -1)
+            if [ "$opt_pre_base" != "$opt_stable_base" ] && [ "$opt_higher" = "$opt_pre_base" ]; then
                 show_prerelease=true
             fi
         fi
@@ -14542,9 +14572,19 @@ except:
         else
             # Compare the local version with the latest stable release first (stable updates must also be detected when there is no pre-release)
             local stable_num=$(echo "$local_version" | sed 's/^v//')
+            local stable_base_num="${stable_num%%-*}"
             local latest_stable_num=$(echo "$latest_stable" | sed 's/^v//')
-            local higher_stable=$(printf '%s\n' "$stable_num" "$latest_stable_num" | sort -V | tail -1)
-            if [ -n "$latest_stable" ] && [ "$higher_stable" = "$latest_stable_num" ] && [ "$stable_num" != "$latest_stable_num" ]; then
+            local higher_stable=$(printf '%s\n' "$stable_base_num" "$latest_stable_num" | sort -V | tail -1)
+            local need_stable_update=0
+            if [ -n "$latest_stable" ] && [ "$higher_stable" = "$latest_stable_num" ]; then
+                if [ "$stable_base_num" != "$latest_stable_num" ]; then
+                    need_stable_update=1
+                elif [ "$stable_num" != "$stable_base_num" ]; then
+                    # 已装的预发布版（如 3.0.0-pre1）遇到同版本正式版也算需要更新，否则会卡在旧预发布版上
+                    need_stable_update=1
+                fi
+            fi
+            if [ "$need_stable_update" -eq 1 ]; then
                 echo -e "${YELLOW}New version detected: stable ${latest_stable} (currently ${local_version}).${NC}"
                 read -n1 -p "Press Enter or A to update, any other key to keep: " up_choice < /dev/tty
                 echo
@@ -14557,8 +14597,10 @@ except:
                 fi
             elif [ -n "$latest_prerelease" ]; then
                 local prerelease_num=$(echo "$latest_prerelease" | sed 's/^v//')
-                local higher=$(printf '%s\n' "$stable_num" "$prerelease_num" | sort -V | tail -1)
-                if [ "$higher" = "$prerelease_num" ]; then
+                local stable_base="${stable_num%%-*}"
+                local prerelease_base="${prerelease_num%%-*}"
+                local higher=$(printf '%s\n' "$stable_base" "$prerelease_base" | sort -V | tail -1)
+                if [ "$prerelease_base" != "$stable_base" ] && [ "$higher" = "$prerelease_base" ]; then
                     echo -e "${YELLOW}Currently installed stable version ${local_version}.${NC}"
                     echo -e "${YELLOW}A higher or equal pre-release ${latest_prerelease} was found, switch to it?${NC}"
                     read -n1 -p "Press Enter or A to switch, any other key to keep: " switch_choice < /dev/tty
@@ -14787,8 +14829,10 @@ except:
         else
             local opt_stable_num=$(echo "$latest_stable" | sed 's/^v//')
             local opt_pre_num=$(echo "$latest_prerelease" | sed 's/^v//')
-            local opt_higher=$(printf '%s\n' "$opt_stable_num" "$opt_pre_num" | sort -V | tail -1)
-            if [ "$opt_higher" = "$opt_pre_num" ]; then
+            local opt_stable_base="${opt_stable_num%%-*}"
+            local opt_pre_base="${opt_pre_num%%-*}"
+            local opt_higher=$(printf '%s\n' "$opt_stable_base" "$opt_pre_base" | sort -V | tail -1)
+            if [ "$opt_pre_base" != "$opt_stable_base" ] && [ "$opt_higher" = "$opt_pre_base" ]; then
                 show_prerelease=true
             fi
         fi
@@ -14912,9 +14956,19 @@ except:
         else
             # Compare the local version with the latest stable release first (stable updates must also be detected when there is no pre-release)
             local stable_num=$(echo "$installed_version" | sed 's/^v//')
+            local stable_base_num="${stable_num%%-*}"
             local latest_stable_num=$(echo "$latest_stable" | sed 's/^v//')
-            local higher_stable=$(printf '%s\n' "$stable_num" "$latest_stable_num" | sort -V | tail -1)
-            if [ -n "$latest_stable" ] && [ "$higher_stable" = "$latest_stable_num" ] && [ "$stable_num" != "$latest_stable_num" ]; then
+            local higher_stable=$(printf '%s\n' "$stable_base_num" "$latest_stable_num" | sort -V | tail -1)
+            local need_stable_update=0
+            if [ -n "$latest_stable" ] && [ "$higher_stable" = "$latest_stable_num" ]; then
+                if [ "$stable_base_num" != "$latest_stable_num" ]; then
+                    need_stable_update=1
+                elif [ "$stable_num" != "$stable_base_num" ]; then
+                    # 已装的预发布版（如 3.0.0-pre1）遇到同版本正式版也算需要更新，否则会卡在旧预发布版上
+                    need_stable_update=1
+                fi
+            fi
+            if [ "$need_stable_update" -eq 1 ]; then
                 echo -e "${YELLOW}New version detected: stable ${latest_stable} (currently ${installed_version}).${NC}"
                 read -n1 -p "Press Enter or A to update, any other key to keep: " up_choice < /dev/tty
                 echo
@@ -14927,8 +14981,10 @@ except:
                 fi
             elif [ -n "$latest_prerelease" ]; then
                 local prerelease_num=$(echo "$latest_prerelease" | sed 's/^v//')
-                local higher=$(printf '%s\n' "$stable_num" "$prerelease_num" | sort -V | tail -1)
-                if [ "$higher" = "$prerelease_num" ]; then
+                local stable_base="${stable_num%%-*}"
+                local prerelease_base="${prerelease_num%%-*}"
+                local higher=$(printf '%s\n' "$stable_base" "$prerelease_base" | sort -V | tail -1)
+                if [ "$prerelease_base" != "$stable_base" ] && [ "$higher" = "$prerelease_base" ]; then
                     echo -e "${YELLOW}Currently installed stable version ${installed_version}.${NC}"
                     echo -e "${YELLOW}A higher or equal pre-release ${latest_prerelease} was found, switch to it?${NC}"
                     read -n1 -p "Press Enter or A to switch, any other key to keep: " switch_choice < /dev/tty
@@ -17988,15 +18044,21 @@ class TaskWindow(Gtk.Window):
 
     def _flash_copy_button(self, msg):
         try:
-            old = self.copy_btn.get_label()
+            prev_tid = getattr(self, "_copy_flash_tid", None)
+            if prev_tid:
+                try:
+                    GLib.source_remove(prev_tid)
+                except Exception:
+                    pass
             self.copy_btn.set_label(msg)
             def restore():
+                self._copy_flash_tid = None
                 try:
-                    self.copy_btn.set_label(old if old else t("copy"))
+                    self.copy_btn.set_label(t("copy"))
                 except Exception:
                     pass
                 return False
-            GLib.timeout_add(1500, restore)
+            self._copy_flash_tid = GLib.timeout_add(1500, restore)
         except Exception:
             pass
 
@@ -20336,8 +20398,15 @@ def _do_install_vte(parent=None):
     if True:
         if get_lang() == "en":
             install_cmd = (
+                "RO_ORIG=0; "
                 "if command -v steamos-readonly >/dev/null 2>&1; then "
+                "if sudo steamos-readonly status 2>/dev/null | grep -qiE '^[[:space:]]*enabled[[:space:]]*$'; then RO_ORIG=1; fi; "
+                "if [ $RO_ORIG -eq 1 ]; then "
+                # 用 EXIT trap 恢复只读：中途任一失败分支 exit 都会回到只读，
+                # 否则装包失败时系统会被留在可写状态。
+                "trap 'sudo steamos-readonly enable 2>/dev/null || true' EXIT; "
                 "sudo steamos-readonly disable || { echo 'x Failed to disable read-only; run: sudo steamos-readonly disable'; read -n1; exit 1; }; "
+                "fi; "
                 "fi; "
                 "echo 'Initializing pacman keyring (may take a while)...'; "
                 "sudo pacman-key --init || { echo 'x pacman keyring init failed'; read -n1; exit 1; }; "
@@ -20357,13 +20426,19 @@ def _do_install_vte(parent=None):
                 "sudo pacman -Sy --noconfirm >/dev/null 2>&1; "
                 "sudo pacman -S --needed --noconfirm vte3 || { echo 'x vte3 install failed, check network/repos'; read -n1; exit 1; }; "
                 "pacman -Q vte3 >/dev/null 2>&1 || { echo 'x vte3 verification failed, restart the app and retry'; read -n1; exit 1; }; "
-                "command -v steamos-readonly >/dev/null 2>&1 && sudo steamos-readonly enable 2>/dev/null || true; "
                 "echo 'Done. Please restart this app manually.'; read -n1"
             )
         else:
             install_cmd = (
+                "RO_ORIG=0; "
                 "if command -v steamos-readonly >/dev/null 2>&1; then "
+                "if sudo steamos-readonly status 2>/dev/null | grep -qiE '^[[:space:]]*enabled[[:space:]]*$'; then RO_ORIG=1; fi; "
+                "if [ $RO_ORIG -eq 1 ]; then "
+                # 用 EXIT trap 恢复只读：中途任一失败分支 exit 都会回到只读，
+                # 否则装包失败时系统会被留在可写状态。
+                "trap 'sudo steamos-readonly enable 2>/dev/null || true' EXIT; "
                 "sudo steamos-readonly disable || { echo '✗ 禁用只读模式失败，请手动执行: sudo steamos-readonly disable'; read -n1; exit 1; }; "
+                "fi; "
                 "fi; "
                 "echo '正在初始化 pacman keyring（可能需要一点时间）...'; "
                 "sudo pacman-key --init || { echo '✗ pacman keyring 初始化失败'; read -n1; exit 1; }; "
@@ -20385,7 +20460,6 @@ def _do_install_vte(parent=None):
                 "sudo pacman -Sy --noconfirm >/dev/null 2>&1; "
                 "sudo pacman -S --needed --noconfirm vte3 || { echo '✗ vte3 安装失败，请检查网络或软件源'; read -n1; exit 1; }; "
                 "pacman -Q vte3 >/dev/null 2>&1 || { echo '✗ vte3 安装后验证失败，请重启程序后重试'; read -n1; exit 1; }; "
-                "command -v steamos-readonly >/dev/null 2>&1 && sudo steamos-readonly enable 2>/dev/null || true; "
                 "echo '✓ 安装完成，请手动重启本程序。'; read -n1"
             )
         _vte_install_cmd_en = install_cmd
@@ -20467,15 +20541,15 @@ def _perform_update_in_window(win, remote_version):
                 raise ValueError(t("update_target_unsafe", path=argv0, url=REPO_RAW_URL))
             current_path = argv0
             backup_path = current_path + ".bak"
+            backup_warning = ""
             try:
                 shutil.copy2(current_path, backup_path)
             except Exception as be:
                 # 备份失败要提示，不能静默吞掉；更新继续但明确告知无自动回滚。
-                print(t("update_backup_fail", err=be))
-                try:
-                    GLib.idle_add(lambda: win.label.set_text(t("update_backup_fail", err=be)))
-                except Exception:
-                    pass
+                # 注意不能用 idle_add 单独写 label：下面的成功回调会在同一轮主循环里
+                # 覆盖成"更新成功"，用户根本看不到。改为随成功提示一起展示。
+                backup_warning = t("update_backup_fail", err=be)
+                print(backup_warning)
             # 先写临时文件再原子替换：直接以 'w' 打开自身会先把原文件截断，
             # 一旦写入过程中出错/断电，用户的工具箱就彻底损坏且无法启动。
             tmp_path = current_path + ".new"
@@ -20486,7 +20560,7 @@ def _perform_update_in_window(win, remote_version):
             os.chmod(tmp_path, 0o755)
             os.replace(tmp_path, current_path)
             tmp_path = None
-            GLib.idle_add(_update_window_success, win, remote_version)
+            GLib.idle_add(_update_window_success, win, remote_version, backup_warning)
         except Exception as e:
             GLib.idle_add(_update_window_error, win, str(e))
         finally:
@@ -20495,10 +20569,14 @@ def _perform_update_in_window(win, remote_version):
                 except Exception: pass
     threading.Thread(target=do_download, daemon=True).start()
 
-def _update_window_success(win, remote_version):
+def _update_window_success(win, remote_version, warning=""):
     try:
         win._clear_action_buttons()
-        win.label.set_text(t("update_ok") + "\n" + t("update_ok_hint", ver=remote_version))
+        text = t("update_ok") + "\n" + t("update_ok_hint", ver=remote_version)
+        # 备份失败时把告警一并显示，否则用户不知道没有 .bak 可以回滚
+        if warning:
+            text += "\n" + str(warning)
+        win.label.set_text(text)
     except Exception:
         pass
     def restart():
@@ -22349,14 +22427,70 @@ class CompatManagerWindow(Gtk.Window):
         except Exception:
             return ""
 
+    @staticmethod
+    def _tar_guard(member, dest_path):
+        """复刻 CPython tarfile.tar_filter 的判定，供 Python < 3.12 使用。
+
+        必须与 filter="tar" 语义完全一致，否则同一份兼容层包在不同 Python 上
+        会一个能装一个报错：只剥离前导 /、拒绝绝对路径名与逃逸出目标目录的路径、
+        遮蔽权限高位；但**不**拒绝特殊文件，也**不**拒绝指向绝对路径的符号链接
+        ——那是 data_filter 的行为，用在这里会误杀大量合法 Proton 包（包内常见
+        link -> /usr/share/... 以及 FIFO）。
+
+        返回处理后的成员（可能被改名/改权限），None 表示跳过。
+        """
+        new_attrs = {}
+        name = member.name
+        dest_real = os.path.realpath(dest_path)
+        # tar 允许以 / 开头的成员名，标准库的处理是剥掉前导分隔符后当相对路径用。
+        if name.startswith(("/", os.sep)):
+            name = new_attrs["name"] = name.lstrip("/" + os.sep)
+        if os.path.isabs(name):
+            raise RuntimeError("拒绝归档内的绝对路径成员: %s" % member.name)
+        # realpath 会跟随此前已解压出的符号链接，因此必须逐成员在解压前调用，
+        # 才能拦住「先放一条指向外部的软链、再往软链里写文件」这种组合逃逸。
+        target = os.path.realpath(os.path.join(dest_real, name))
+        try:
+            inside = os.path.commonpath([target, dest_real]) == dest_real
+        except ValueError:
+            inside = False
+        if not inside:
+            raise RuntimeError("拒绝归档内逃逸出目标目录的成员: %s" % member.name)
+        mode = member.mode
+        if mode is not None:
+            mode = mode & 0o755
+            if mode != member.mode:
+                new_attrs["mode"] = mode
+        if not new_attrs:
+            return member
+        # TarInfo.replace 与 filter 机制同期引入；极老的 Python 上退化为直接赋值。
+        try:
+            return member.replace(**new_attrs)
+        except AttributeError:
+            for key, value in new_attrs.items():
+                setattr(member, key, value)
+            return member
+
     def _extract(self, archive, stage):
         try:
             with tarfile.open(archive, "r:*") as tf:
                 try:
                     tf.extractall(stage, filter="tar")
                 except TypeError:
-                    # Python < 3.12 没有 filter 参数
-                    tf.extractall(stage)
+                    # Python < 3.12 没有 filter 参数：按 tar_filter 的语义逐成员
+                    # 校验并解压（不能用 getmembers() 预检后一次性 extractall，
+                    # 那样检查发生在任何符号链接创建之前，拦不住链式逃逸）。
+                    for member in tf:
+                        guarded = self._tar_guard(member, stage)
+                        if guarded is None:
+                            continue
+                        # 校验已经在 _tar_guard 里按 tar_filter 语义做完；这里必须
+                        # 显式 fully_trusted，否则 3.12+ 的 extract() 会再套一层
+                        # 更严的 data filter，把合法包里的绝对符号链接判成错误。
+                        try:
+                            tf.extract(guarded, stage, filter="fully_trusted")
+                        except TypeError:
+                            tf.extract(guarded, stage)
         except Exception as e:
             raise RuntimeError(self._t("解压失败：%s" % (str(e) or "未知错误"),
                                        "extraction failed: %s" % (str(e) or "unknown")))
