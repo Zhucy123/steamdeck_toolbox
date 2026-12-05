@@ -5158,9 +5158,17 @@ adjust_swapfile() {
     # 按第一字段精确匹配才判断"已存在"：原来的 grep -q "/home/swapfile" 会命中
     # 注释行（#/home/swapfile ...）或 /home/swapfile2，导致该加的条目没加上/加重复。
     if ! awk '$1 == "/home/swapfile" {found=1} END {exit !found}' /etc/fstab 2>/dev/null; then
-        echo "/home/swapfile none swap defaults 0 0" | sudo tee -a /etc/fstab > /dev/null
+        echo "/home/swapfile none swap defaults 0 0" | sudo tee -a /etc/fstab > /dev/null 2>&1
     fi
-    echo -e "${GREEN}✅ Swap文件创建成功${NC}"
+    # 只读根分区上 tee -a 会静默失败（实测退出码 1），必须回读 fstab 确认，
+    # 否则用户看到「创建成功」，重启后 swap 却根本没挂上。
+    if awk '$1 == "/home/swapfile" {found=1} END {exit !found}' /etc/fstab 2>/dev/null; then
+        echo -e "${GREEN}✅ Swap文件创建成功${NC}"
+    else
+        echo -e "${RED}✗ /etc/fstab 写入失败（系统可能处于只读模式），swap 不会在重启后自动启用${NC}"
+        echo -e "${YELLOW}   请手动执行: sudo steamos-readonly disable && echo '/home/swapfile none swap defaults 0 0' | sudo tee -a /etc/fstab${NC}"
+        return 1
+    fi
 }
 
 configure_zram() {
@@ -8409,10 +8417,26 @@ RestartSec=3
 WantedBy=multi-user.target
 EOF
 
-    sudo cp "$SERVICE_FILE" "$SERVICE_DEST"
-    sudo systemctl daemon-reload
-    sudo systemctl enable plugin_loader
-    sudo systemctl restart plugin_loader
+    # /etc/systemd/system 在只读根分区上：cp 会失败，原代码不检查返回值，
+    # 接着照样 daemon-reload / enable / restart 并报「安装完成」，用户切回游戏模式
+    # 只会发现侧边栏根本没出现。这里失败就明确中止并给出手动命令。
+    if ! sudo cp "$SERVICE_FILE" "$SERVICE_DEST" 2>/dev/null; then
+        echo -e "${RED}✗ 写入 $SERVICE_DEST 失败（系统可能处于只读模式），服务未安装${NC}"
+        echo -e "${YELLOW}   请手动执行: sudo steamos-readonly disable 后重新运行本功能${NC}"
+        echo -e "${YELLOW}   或手动安装: sudo cp $SERVICE_FILE $SERVICE_DEST && sudo systemctl daemon-reload && sudo systemctl enable --now plugin_loader${NC}"
+        return 1
+    fi
+    if ! sudo systemctl daemon-reload 2>/dev/null; then
+        echo -e "${YELLOW}⚠️  daemon-reload 失败，服务可能不会立即生效${NC}"
+    fi
+    if ! sudo systemctl enable plugin_loader 2>/dev/null; then
+        echo -e "${YELLOW}⚠️  启用 plugin_loader 服务失败，开机不会自启${NC}"
+    fi
+    if ! sudo systemctl restart plugin_loader 2>/dev/null; then
+        echo -e "${RED}✗ plugin_loader 服务启动失败${NC}"
+        echo -e "${YELLOW}   请手动排查: systemctl status plugin_loader${NC}"
+        return 1
+    fi
 
     echo ""
     echo -e "${GREEN}✅ Decky Loader ${target_version} 安装/更新完成！${NC}"
@@ -11793,8 +11817,18 @@ apply_cryo_recommendation() {
         return 1
     fi
     sudo sed -i '\|/home/swapfile|d' /etc/fstab 2>/dev/null
-    echo "/home/swapfile none swap defaults 0 0" | sudo tee -a /etc/fstab > /dev/null
-    echo -e "${GREEN}✓ 16GB swap file created${NC}"
+    # On a read-only root both sed -i and tee -a fail silently (measured exit codes 4 / 1),
+    # and the old code swallowed that and still reported success — after a reboot the swap
+    # was never mounted. Verify against the actual fstab content and tell the user.
+    sudo sed -i '\|/home/swapfile|d' /etc/fstab 2>/dev/null
+    echo "/home/swapfile none swap defaults 0 0" | sudo tee -a /etc/fstab > /dev/null 2>&1
+    if awk '$1 == "/home/swapfile" {found=1} END {exit !found}' /etc/fstab 2>/dev/null; then
+        echo -e "${GREEN}✓ 16GB swap file created${NC}"
+    else
+        echo -e "${RED}✗ Failed to write /etc/fstab (the system may be read-only); swap will not be enabled at boot${NC}"
+        echo -e "${YELLOW}   Run manually: sudo steamos-readonly disable && echo '/home/swapfile none swap defaults 0 0' | sudo tee -a /etc/fstab${NC}"
+        return 1
+    fi
     sudo tee /etc/sysctl.d/99-cryo-optimizations.conf > /dev/null <<'EOF'
 vm.swappiness=1
 vm.vfs_cache_pressure=50
@@ -11873,9 +11907,17 @@ adjust_swapfile() {
     # Match the first field exactly before deciding "already exists": the old grep -q "/home/swapfile" would also match
     # comment lines (#/home/swapfile ...) or /home/swapfile2, so the entry was missing or added twice.
     if ! awk '$1 == "/home/swapfile" {found=1} END {exit !found}' /etc/fstab 2>/dev/null; then
-        echo "/home/swapfile none swap defaults 0 0" | sudo tee -a /etc/fstab > /dev/null
+        echo "/home/swapfile none swap defaults 0 0" | sudo tee -a /etc/fstab > /dev/null 2>&1
     fi
-    echo -e "${GREEN}✅ Swap file created successfully${NC}"
+    # tee -a fails silently on a read-only root (measured exit code 1), so re-read fstab:
+    # otherwise the user sees "created successfully" yet the swap is never mounted at boot.
+    if awk '$1 == "/home/swapfile" {found=1} END {exit !found}' /etc/fstab 2>/dev/null; then
+        echo -e "${GREEN}✅ Swap file created successfully${NC}"
+    else
+        echo -e "${RED}✗ Failed to write /etc/fstab (the system may be read-only); swap will not be enabled at boot${NC}"
+        echo -e "${YELLOW}   Run manually: sudo steamos-readonly disable && echo '/home/swapfile none swap defaults 0 0' | sudo tee -a /etc/fstab${NC}"
+        return 1
+    fi
 }
 
 configure_zram() {
@@ -15129,10 +15171,26 @@ RestartSec=3
 WantedBy=multi-user.target
 EOF
 
-    sudo cp "$SERVICE_FILE" "$SERVICE_DEST"
-    sudo systemctl daemon-reload
-    sudo systemctl enable plugin_loader
-    sudo systemctl restart plugin_loader
+    # /etc/systemd/system lives on the read-only root: cp fails there, and the old code
+    # never checked the result — it went on to daemon-reload / enable / restart and
+    # reported success, so the user only found out the sidebar was missing in Game Mode.
+    if ! sudo cp "$SERVICE_FILE" "$SERVICE_DEST" 2>/dev/null; then
+        echo -e "${RED}✗ Failed to write $SERVICE_DEST (the system may be read-only); the service was not installed${NC}"
+        echo -e "${YELLOW}   Run manually: sudo steamos-readonly disable, then run this feature again${NC}"
+        echo -e "${YELLOW}   Or install by hand: sudo cp $SERVICE_FILE $SERVICE_DEST && sudo systemctl daemon-reload && sudo systemctl enable --now plugin_loader${NC}"
+        return 1
+    fi
+    if ! sudo systemctl daemon-reload 2>/dev/null; then
+        echo -e "${YELLOW}⚠️  daemon-reload failed; the service may not take effect immediately${NC}"
+    fi
+    if ! sudo systemctl enable plugin_loader 2>/dev/null; then
+        echo -e "${YELLOW}⚠️  Failed to enable plugin_loader; it will not start at boot${NC}"
+    fi
+    if ! sudo systemctl restart plugin_loader 2>/dev/null; then
+        echo -e "${RED}✗ Failed to start the plugin_loader service${NC}"
+        echo -e "${YELLOW}   Check with: systemctl status plugin_loader${NC}"
+        return 1
+    fi
 
     echo ""
     echo -e "${GREEN}✅ Decky Loader ${target_version} installed/updated!${NC}"
