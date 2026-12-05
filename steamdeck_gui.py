@@ -8816,8 +8816,11 @@ restore_readonly() {
     return 0
 }
 enable_readonly_mode() {
-    sudo -n steamos-readonly enable 2>/dev/null || true
-    RO_DISABLED_BY_US=0
+    # 不能写成「sudo -n 失败就 || true 吞掉，然后无条件清标志」：sudo 时间戳默认
+    # 5 分钟，前面跑完 pacman-key --init / --populate 往往已过期，此时 enable 失败
+    # 会被吞掉；标志一清零，EXIT trap 里的 restore_readonly 直接 return，既不重试
+    # 也不告警，系统被静默留在可写状态。这里改为复用 restore_readonly 的三级降级。
+    restore_readonly
 }
 # ISO/临时目录清理标志，与只读恢复合并在同一个 EXIT 钩子里
 # （两者各自 trap EXIT 会互相覆盖，只保留最后装的那个）。
@@ -15519,8 +15522,11 @@ restore_readonly() {
     return 0
 }
 enable_readonly_mode() {
-    sudo -n steamos-readonly enable 2>/dev/null || true
-    RO_DISABLED_BY_US=0
+    # 不能写成「sudo -n 失败就 || true 吞掉，然后无条件清标志」：sudo 时间戳默认
+    # 5 分钟，前面跑完 pacman-key --init / --populate 往往已过期，此时 enable 失败
+    # 会被吞掉；标志一清零，EXIT trap 里的 restore_readonly 直接 return，既不重试
+    # 也不告警，系统被静默留在可写状态。这里改为复用 restore_readonly 的三级降级。
+    restore_readonly
 }
 # ISO/temp directory cleanup flag, merged into the same EXIT hook as the read-only restore
 # (two separate EXIT traps would overwrite each other, only the last one installed survives).
