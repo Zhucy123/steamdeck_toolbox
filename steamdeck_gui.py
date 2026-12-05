@@ -2596,7 +2596,43 @@ def changelog_body_text():
         return CHANGELOG_BODY_EN
     return CHANGELOG_BODY_ZH
 
-CHANGELOG_BODY_ZH = """2026-11-21（v2.2.2）
+CHANGELOG_BODY_ZH = """2026-12-05（v2.2.3）
+【问题修复：只读模式恢复】
+- 修复「装完 vte3 后系统一直停在可写状态」：原实现只在脚本退出时才恢复只读，而 sudo
+  凭据默认 5 分钟就过期，工具箱开上几小时后再恢复必然失败，系统被留在可写状态。
+  现在装完 vte3 立刻恢复；恢复改为「免密 → 询问一次密码 → 提示手动执行」三级降级，
+  不再默默失败。用户自己手动设成的可写状态不会被改回只读。
+- 修复内嵌脚本里一处更隐蔽的同类问题：先查状态再恢复的写法在凭据过期时会把整段判断
+  短路，连「无法恢复」的提示都不打印。现在直接尝试恢复并给出明确提示。
+
+【问题修复：只读系统上谎报成功】
+- 以下功能在只读根分区上写入会静默失败，原代码不检查结果就报「完成」，用户重启后才发现
+  设置根本没生效。现在改为回读实际结果校验，失败时明确报错并给出手动命令：
+  「应用 CryoByte33 推荐方案」「调整 Swap 文件」写入 /etc/fstab，
+  「安装插件商店」写入 /etc/systemd/system。
+
+【问题修复：插件商店版本判断】
+- 修复已装旧正式版时提示「已是最新」而无法升级到新正式版。
+- 修复把同版本预发布版（如 3.0.0-pre1）误判为高于正式版（3.0.0）：比较前先去掉
+  -pre 后缀。已装预发布版而官方只发了同版本正式版时，现在会提示转正，不会卡在旧预发布版。
+
+【问题修复：兼容层安装】
+- 修复部分设备上安装 Proton 兼容层报「解压失败」：Python 3.12 以下的解压校验过严，
+  会把包内指向系统路径的符号链接等正常内容判为不安全。现在与 Python 3.12+ 的行为
+  完全一致，同时仍然拦住真正的路径穿越与经由软链接的越权写入。
+
+【问题修复：其他】
+- 修复更新时「备份当前版本失败」的提示在 Python 3 下因异常变量被回收而报错，
+  且提示会被成功文案覆盖、用户看不到。现在告警随成功提示一并显示。
+- 修复终端「复制」按钮快速连点后文案永久错乱。
+- 修复卸载 rEFInd 等内嵌脚本恢复只读时，把失败结果吞掉并清除恢复标记，
+  导致退出时既不再重试也不提示，系统停在可写状态。
+
+【调整】
+- 移除三个独立安装脚本（install_decky_loader.sh、install_steamcommunity_302.sh、
+  steamdeck_toolbox.sh）：对应功能已由工具箱内置实现，一键安装只依赖 install_gui.sh。
+
+2026-11-21（v2.2.2）
 【功能改进：AskLink 远程】
 - 「安装/更新 AskLink」不再写死 4.0.33.0：点击后先从 AskLink 官方接口
   (www.asklink.com/api/personal-downloads) 读取 Linux 最新版本号，与本机 dpkg 中 asklink 的
@@ -3286,7 +3322,56 @@ CHANGELOG_BODY_ZH = """2026-11-21（v2.2.2）
 2026-01-11（v1.0.7） 完善调整虚拟内存大小功能
 最初发布在github，没做详细的统计，发布日期为2026-01-01"""
 
-CHANGELOG_BODY_EN = """2026-11-21 (v2.2.2)
+CHANGELOG_BODY_EN = """2026-12-05 (v2.2.3)
+[Bug fix: restoring read-only mode]
+- Fixed the system being left writable after installing vte3. The old code only restored
+  read-only when the script exited, but sudo credentials expire after 5 minutes by default,
+  so restoring after the toolbox had been open for hours always failed. Read-only is now
+  restored right after vte3 is installed, and the restore falls back in three steps:
+  passwordless, then ask for the password once, then tell the user to run it manually.
+  A writable state the user set themselves is never turned back into read-only.
+- Fixed a more hidden instance of the same problem in the embedded scripts: checking the
+  status before restoring short-circuited the whole block when credentials had expired,
+  so not even the "could not restore" warning was printed. It now restores directly and
+  reports clearly.
+
+[Bug fix: reporting success on a read-only system]
+- On a read-only root the following writes fail silently, and the old code reported
+  "done" without checking, so users only found out after a reboot that nothing was applied.
+  They now verify the actual result and print a clear error plus the manual command:
+  "Apply CryoByte33 recommendation" and "Adjust swap file" writing /etc/fstab,
+  and "Install plugin store" writing /etc/systemd/system.
+
+[Bug fix: plugin store version comparison]
+- Fixed being told "already the latest" while an older stable release was installed, so
+  upgrading to a newer stable was impossible.
+- Fixed treating a same-version pre-release (e.g. 3.0.0-pre1) as newer than the stable
+  release (3.0.0): the -pre suffix is now stripped before comparing. When a pre-release is
+  installed and only the same-version stable exists, it now offers the upgrade instead of
+  leaving the user stuck on the old pre-release.
+
+[Bug fix: compatibility tool installation]
+- Fixed "extraction failed" when installing Proton compatibility tools on some devices:
+  the extraction check on Python older than 3.12 was too strict and rejected normal content
+  such as symlinks pointing at system paths. It now behaves exactly like Python 3.12+ while
+  still blocking real path traversal and writes through symlinks that escape the target.
+
+[Bug fix: misc]
+- Fixed the "failed to back up the current version" notice raising an error on Python 3
+  because the exception variable had already been cleared, and then being overwritten by
+  the success message so the user never saw it. The warning is now shown together with
+  the success message.
+- Fixed the terminal Copy button label getting permanently scrambled after rapid clicks.
+- Fixed embedded scripts such as the rEFInd uninstaller swallowing a failed read-only
+  restore and clearing the restore flag, so nothing was retried or reported at exit and the
+  system stayed writable.
+
+[Changes]
+- Removed three standalone installer scripts (install_decky_loader.sh,
+  install_steamcommunity_302.sh, steamdeck_toolbox.sh): their features are built into the
+  toolbox, and the one-click install only depends on install_gui.sh.
+
+2026-11-21 (v2.2.2)
 [Improvement: AskLink remote]
 - "Install/Update AskLink" no longer hard-codes 4.0.33.0. On click it now reads the latest
   Linux version from AskLink's official API (www.asklink.com/api/personal-downloads) and
