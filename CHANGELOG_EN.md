@@ -2,6 +2,55 @@
 
 > Full release history. The in-app "About / Changelog" page shows the same content.
 
+2026-12-05 (v2.2.3)
+[Bug fix: restoring read-only mode]
+- Fixed the system being left writable after installing vte3. The old code only restored
+  read-only when the script exited, but sudo credentials expire after 5 minutes by default,
+  so restoring after the toolbox had been open for hours always failed. Read-only is now
+  restored right after vte3 is installed, and the restore falls back in three steps:
+  passwordless, then ask for the password once, then tell the user to run it manually.
+  A writable state the user set themselves is never turned back into read-only.
+- Fixed a more hidden instance of the same problem in the embedded scripts: checking the
+  status before restoring short-circuited the whole block when credentials had expired,
+  so not even the "could not restore" warning was printed. It now restores directly and
+  reports clearly.
+
+[Bug fix: reporting success on a read-only system]
+- On a read-only root the following writes fail silently, and the old code reported
+  "done" without checking, so users only found out after a reboot that nothing was applied.
+  They now verify the actual result and print a clear error plus the manual command:
+  "Apply CryoByte33 recommendation" and "Adjust swap file" writing /etc/fstab,
+  and "Install plugin store" writing /etc/systemd/system.
+
+[Bug fix: plugin store version comparison]
+- Fixed being told "already the latest" while an older stable release was installed, so
+  upgrading to a newer stable was impossible.
+- Fixed treating a same-version pre-release (e.g. 3.0.0-pre1) as newer than the stable
+  release (3.0.0): the -pre suffix is now stripped before comparing. When a pre-release is
+  installed and only the same-version stable exists, it now offers the upgrade instead of
+  leaving the user stuck on the old pre-release.
+
+[Bug fix: compatibility tool installation]
+- Fixed "extraction failed" when installing Proton compatibility tools on some devices:
+  the extraction check on Python older than 3.12 was too strict and rejected normal content
+  such as symlinks pointing at system paths. It now behaves exactly like Python 3.12+ while
+  still blocking real path traversal and writes through symlinks that escape the target.
+
+[Bug fix: misc]
+- Fixed the "failed to back up the current version" notice raising an error on Python 3
+  because the exception variable had already been cleared, and then being overwritten by
+  the success message so the user never saw it. The warning is now shown together with
+  the success message.
+- Fixed the terminal Copy button label getting permanently scrambled after rapid clicks.
+- Fixed embedded scripts such as the rEFInd uninstaller swallowing a failed read-only
+  restore and clearing the restore flag, so nothing was retried or reported at exit and the
+  system stayed writable.
+
+[Changes]
+- Removed three standalone installer scripts (install_decky_loader.sh,
+  install_steamcommunity_302.sh, steamdeck_toolbox.sh): their features are built into the
+  toolbox, and the one-click install only depends on install_gui.sh.
+
 2026-11-21 (v2.2.2)
 [Improvement: AskLink remote]
 - "Install/Update AskLink" no longer hard-codes 4.0.33.0. On click it now reads the latest
